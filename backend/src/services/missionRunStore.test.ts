@@ -1,5 +1,9 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { MissionRunStore } from './missionRunStore.js';
+
+afterEach(() => {
+  setSystemTime();
+});
 
 const log = { error: () => {}, warn: () => {} };
 const meta = { robotId: 'robot-1', robotName: 'R1' };
@@ -155,6 +159,15 @@ test('a robot reporting IDLE does not end a preview, and the start then finds it
   expect(runs).toHaveLength(1);
   expect(runs[0].status).toBe('RUNNING');
   expect(runs[0].runId).toBe('1');
+});
+
+test('a preview that is never started expires as cancelled', async () => {
+  const { store, runs } = createStore();
+  await preview(store);
+  await store.applyEvent(meta, 'ROBOT_STATUS_UPDATE', idleStatus());
+  setSystemTime(new Date(Date.now() + 31_000));
+  await store.applyEvent(meta, 'ROBOT_STATUS_UPDATE', idleStatus());
+  expect(runs.map(run => run.status)).toEqual(['CANCELLED']);
 });
 
 test('a run names its mission from whichever of the robot’s maps holds it', async () => {
