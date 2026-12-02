@@ -17,12 +17,13 @@ import { useRobotEmergencyStore } from '@/stores/robotEmergency';
 import { type MissionStatus, useRobotMissionStore } from '@/stores/robotMission';
 import { useRobotTelemetryStore } from '@/stores/robotTelemetry';
 import { type Robot, RobotMode } from '@/types/robot';
+import { setActiveMap } from '../api';
 import { useMapRobots } from '../hooks/useMapRobots';
 import { useMissionRuns } from '../hooks/useMissionRuns';
 import { useRobotMissions } from '../hooks/useRobotMissions';
 import { robotHasMap, useRobotSelection } from '../hooks/useRobotSelection';
 import { useRobots } from '../hooks/useRobots';
-import { resolveSelectionMap } from '../utils/mapSelection';
+import { missionForRobot, resolveSelectionMap } from '../utils/mapSelection';
 import { DashboardLayout } from './DashboardLayout';
 import { LiveOccupancyMap } from './LiveOccupancyMap';
 import type { PoseConfirmPayload } from './Map/SetPoseLayer';
@@ -906,8 +907,7 @@ export function Dashboard() {
   const resolveMissionForRobot = useCallback(
     (robotId: string, missionId: string) => {
       const robot = robots.find(item => item.id === robotId);
-      if (!robot?.mapId) return null;
-      return prioritizedMissions.find(m => m.id === missionId && m.mapId === robot.mapId) ?? null;
+      return robot ? missionForRobot(robot, missionId, prioritizedMissions) : null;
     },
     [prioritizedMissions, robots]
   );
@@ -957,9 +957,15 @@ export function Dashboard() {
       setActiveMapId(mission.mapId);
       const robot = robots.find(item => item.id === robotId) ?? null;
       if (robot) handleSelectRobot(robot);
+      if (robot && robot.mapId !== mission.mapId) {
+        // The robot loads the mission's map on SHOW_UP; move its active map there too.
+        setActiveMap(robotId, mission.mapId)
+          .then(() => refetchRobots())
+          .catch(() => toast.error(`Could not switch ${robot.name} to ${mission.mapName}`));
+      }
       return true;
     },
-    [dispatchMissionEvent, handleSelectRobot, robots, setActiveMapId]
+    [dispatchMissionEvent, handleSelectRobot, refetchRobots, robots, setActiveMapId]
   );
 
   const handleFleetEmergencyDispatch = useCallback(
@@ -1048,7 +1054,7 @@ export function Dashboard() {
       }
       const mission = resolveMissionForRobot(robotId, missionId);
       if (!mission) {
-        toast.error('Mission does not belong to selected robot map');
+        toast.error('Mission is not on any of this robot’s maps');
         return;
       }
       const robotPendingPhase = missionStatusByRobot[robotId]?.phase;

@@ -24,6 +24,17 @@ export function resolveSelectionMap(
   };
 }
 
+// The mission a robot runs for an id: any of its maps may hold it, since the robot loads
+// the mission's map itself on SHOW_UP. Its active map wins when two maps share the id.
+export function missionForRobot<T extends { id: string; mapId: string }>(
+  robot: Robot,
+  missionId: string,
+  missions: T[]
+): T | null {
+  const candidates = missions.filter(m => m.id === missionId && robotHasMap(robot, m.mapId));
+  return candidates.find(m => m.mapId === robot.mapId) ?? candidates[0] ?? null;
+}
+
 // ponytail: self-check in lieu of a test runner. Run: bun src/features/robot-map/utils/mapSelection.ts
 if ((import.meta as any).main) {
   const ok = (c: boolean, m: string) => {
@@ -63,6 +74,15 @@ if ((import.meta as any).main) {
   // Legacy single-map robot (no maps[]).
   const legacy = { id: 'r2', mapId: 'mA' } as unknown as Robot;
   ok(resolveSelectionMap(legacy, 'm1', missions).mapId === 'mA', 'legacy single-map fallback');
+
+  // Starting a mission: any of the robot's maps, the active one first.
+  ok(missionForRobot(robot, 'm2', missions)?.mapId === 'mB', 'mission on another own map starts');
+  const shared = [
+    { id: 'm3', mapId: 'mB' },
+    { id: 'm3', mapId: 'mA' },
+  ];
+  ok(missionForRobot(robot, 'm3', shared)?.mapId === 'mA', 'same id on two maps -> active map');
+  ok(missionForRobot(robot, 'mX', unowned) === null, 'mission on a map the robot lacks is refused');
 
   console.log('mapSelection self-check passed');
 }
