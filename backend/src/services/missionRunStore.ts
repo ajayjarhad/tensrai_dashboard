@@ -503,7 +503,8 @@ export class MissionRunStore {
             : undefined;
 
         if (runtimeStatus === 'IDLE' && !runtimeMissionId) {
-          if (current && ACTIVE_STATUSES.includes(current.status)) {
+          // A robot reports IDLE throughout a preview, so previews end by expiry, not on this tick.
+          if (current && ['RUNNING', 'PAUSED'].includes(current.status)) {
             const closed = await prisma.missionRun.update({
               where: { id: current.id },
               data: {
